@@ -44,7 +44,7 @@ jobs:
           apk add kmod-nft-tproxy
           apk add kmod-nft-socket
           apk add xray-core
-          apk add --allow-untrusted ./*.apk
+          
 
           # install mihomo core
           if [ -f "mihomo.gz" ]; then
@@ -52,6 +52,8 @@ jobs:
               gzip -dc mihomo.gz > /usr/bin/mihomo
               chmod +x /usr/bin/mihomo
           fi
+
+          apk add --allow-untrusted ./*.apk
 
           EOF
 
