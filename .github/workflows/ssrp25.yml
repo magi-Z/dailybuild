@@ -109,7 +109,7 @@ jobs:
               exit 1
               ;;
           esac
-          URL="https://mirrors.zju.edu.cn/immortalwrt/releases/25.12.2/packages/${ARCH_PATH}/packages/3proxy-0.9.5-r5.apk"
+          URL="https://downloads.immortalwrt.org/releases/packages-25.12/${ARCH_PATH}/packages/3proxy-0.9.5-r5.apk"
           echo "Downloading 3proxy for ${{ matrix.arch }}:"
           echo "$URL"
           wget -q --show-progress -P work "$URL"
