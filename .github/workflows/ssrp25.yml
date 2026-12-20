@@ -91,6 +91,30 @@ jobs:
             download_apk "$p"
           done
 
+      - name: Download 3proxy
+        shell: bash
+        run: |
+          case "${{ matrix.arch }}" in
+            x86_64)
+              ARCH_PATH="x86_64"
+              ;;
+            aarch64_generic)
+              ARCH_PATH="aarch64_generic"
+              ;;
+            aarch64_cortex-a53)
+              ARCH_PATH="aarch64_cortex-a53"
+              ;;
+            *)
+              echo "Unsupported architecture: ${{ matrix.arch }}"
+              exit 1
+              ;;
+          esac
+          URL="https://mirrors.zju.edu.cn/immortalwrt/releases/25.12.2/packages/${ARCH_PATH}/packages/3proxy-0.9.5-r5.apk"
+          echo "Downloading 3proxy for ${{ matrix.arch }}:"
+          echo "$URL"
+          wget -q --show-progress -P work "$URL"
+          ls -lh work/3proxy*.apk
+
       - name: Download Mihomo Core
         shell: bash
         run: |
