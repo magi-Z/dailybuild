@@ -127,6 +127,7 @@ jobs:
             dns2tcp
             ipt2socks
             lua-neturl
+            mihomo-meta
           )
 
           for p in "${PACKAGES[@]}"; do
@@ -177,63 +178,6 @@ jobs:
           fi
 
           ls -lh work/3proxy-0.9.5-r5.apk
-
-      - name: Download Mihomo Core
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          MIHOMO_VERSION=$(curl -fsSL \
-            --retry 5 \
-            --retry-all-errors \
-            --retry-delay 3 \
-            --connect-timeout 20 \
-            --max-time 180 \
-            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
-            | grep '"tag_name"' \
-            | cut -d '"' -f4)
-
-          if [ -z "$MIHOMO_VERSION" ]; then
-            echo "Error: Cannot determine Mihomo version."
-            exit 1
-          fi
-
-          echo "Latest Mihomo: ${MIHOMO_VERSION}"
-
-          case "${{ matrix.arch }}" in
-            x86_64)
-              FILE="mihomo-linux-amd64-v1-${MIHOMO_VERSION}.gz"
-              ;;
-            aarch64_generic|aarch64_cortex-a53)
-              FILE="mihomo-linux-arm64-${MIHOMO_VERSION}.gz"
-              ;;
-            *)
-              echo "Unsupported architecture: ${{ matrix.arch }}"
-              exit 1
-              ;;
-          esac
-
-          URL="https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/${FILE}"
-
-          echo "Downloading:"
-          echo "$URL"
-
-          curl -fL \
-            --retry 5 \
-            --retry-all-errors \
-            --retry-delay 3 \
-            --connect-timeout 20 \
-            --max-time 300 \
-            -o work/mihomo.gz \
-            "$URL"
-
-          if [ ! -s work/mihomo.gz ]; then
-            echo "Error: Mihomo download failed or file is empty."
-            exit 1
-          fi
-
-          echo "Downloaded files:"
-          ls -lh work/
 
       - name: Build run
         run: |
