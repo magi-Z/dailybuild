@@ -1,3 +1,4 @@
+
 name: Build 25.12 SSRP
 
 permissions:
@@ -27,7 +28,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y makeself curl wget
+          sudo apt-get install -y makeself curl 
 
       - name: Prepare
         run: |
@@ -35,41 +36,80 @@ jobs:
 
           cat > work/install.sh <<'EOF'
           #!/bin/sh
+          set -e
+
           cd "$(dirname "$0")" || exit 1
+
           apk update
           apk add kmod-nft-tproxy
           apk add kmod-nft-socket
           apk add xray-core
-          apk add --allow-untrusted ./*.apk || exit 1
+          apk add --allow-untrusted ./*.apk
 
           # install mihomo core
           if [ -f "mihomo.gz" ]; then
               echo "Installing mihomo core..."
-              gzip -dc mihomo.gz > /usr/bin/mihomo || exit 1
+              gzip -dc mihomo.gz > /usr/bin/mihomo
               chmod +x /usr/bin/mihomo
           fi
-          
+
           EOF
+
           chmod +x work/install.sh
 
       - name: Download packages
         shell: bash
         run: |
+          set -euo pipefail
+
           BASE_URL="https://opkg.cooluc.com/${OPENWRT_VER}/${{ matrix.arch }}"
+
+          echo "Package repository: $BASE_URL"
+
+          # Download package index only once
+          curl -fsSL \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 3 \
+            --connect-timeout 20 \
+            --max-time 180 \
+            "$BASE_URL/" \
+            -o work/packages.html
 
           download_apk() {
             pkg="$1"
-            file=$(curl -fsSL "$BASE_URL/" | grep -oE "${pkg}-[^\"']+\.apk" | head -n1)
+
+            file=$(
+              grep -oE "${pkg}-[^\"'<> ]+\.apk" work/packages.html \
+                | sort -Vu \
+                | tail -n1 || true
+            )
+
             if [ -z "$file" ]; then
-              echo "Cannot find $pkg"
+              echo "Cannot find package: $pkg"
               exit 1
             fi
-            wget -q --show-progress -P work "$BASE_URL/$file"
+
+            echo "Downloading: $file"
+
+            curl -fL \
+              --retry 5 \
+              --retry-all-errors \
+              --retry-delay 3 \
+              --connect-timeout 20 \
+              --max-time 180 \
+              -o "work/$file" \
+              "$BASE_URL/$file"
+
+            if [ ! -s "work/$file" ]; then
+              echo "Download failed: $file"
+              exit 1
+            fi
 
             if [ "$pkg" = "luci-app-ssr-plus" ]; then
-                VERSION=$(echo "$file" | sed -E 's/^luci-app-ssr-plus-(.*)\.apk$/\1/')
-                echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
-                echo "Version: $VERSION"
+              VERSION=$(echo "$file" | sed -E 's/^luci-app-ssr-plus-(.*)\.apk$/\1/')
+              echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
+              echo "Version: $VERSION"
             fi
           }
 
@@ -91,9 +131,14 @@ jobs:
             download_apk "$p"
           done
 
+          echo "All packages downloaded successfully."
+          ls -lh work/*.apk
+
       - name: Download 3proxy
         shell: bash
         run: |
+          set -euo pipefail
+
           case "${{ matrix.arch }}" in
             x86_64)
               ARCH_PATH="x86_64"
@@ -109,18 +154,47 @@ jobs:
               exit 1
               ;;
           esac
+
           URL="https://downloads.immortalwrt.org/releases/packages-25.12/${ARCH_PATH}/packages/3proxy-0.9.5-r5.apk"
+
           echo "Downloading 3proxy for ${{ matrix.arch }}:"
           echo "$URL"
-          wget -q --show-progress -P work "$URL"
-          ls -lh work/3proxy*.apk
+
+          curl -fL \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 3 \
+            --connect-timeout 20 \
+            --max-time 180 \
+            -o work/3proxy-0.9.5-r5.apk \
+            "$URL"
+
+          if [ ! -s work/3proxy-0.9.5-r5.apk ]; then
+            echo "Error: 3proxy download failed or file is empty."
+            exit 1
+          fi
+
+          ls -lh work/3proxy-0.9.5-r5.apk
 
       - name: Download Mihomo Core
         shell: bash
         run: |
-          MIHOMO_VERSION=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
+          set -euo pipefail
+
+          MIHOMO_VERSION=$(curl -fsSL \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 3 \
+            --connect-timeout 20 \
+            --max-time 180 \
+            https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
             | grep '"tag_name"' \
             | cut -d '"' -f4)
+
+          if [ -z "$MIHOMO_VERSION" ]; then
+            echo "Error: Cannot determine Mihomo version."
+            exit 1
+          fi
 
           echo "Latest Mihomo: ${MIHOMO_VERSION}"
 
@@ -142,9 +216,19 @@ jobs:
           echo "Downloading:"
           echo "$URL"
 
-          wget -q --show-progress \
-            -O work/mihomo.gz \
+          curl -fL \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 3 \
+            --connect-timeout 20 \
+            --max-time 300 \
+            -o work/mihomo.gz \
             "$URL"
+
+          if [ ! -s work/mihomo.gz ]; then
+            echo "Error: Mihomo download failed or file is empty."
+            exit 1
+          fi
 
           echo "Downloaded files:"
           ls -lh work/
@@ -153,12 +237,11 @@ jobs:
         run: |
           makeself --quiet work makeself/25-SSRP-mihomo-${{ matrix.arch }}-${{ env.PACKAGE_VERSION }}.run "SSRP" ./install.sh
 
-
       - name: Set tag name
         id: vars
         run: |
           TODAY=$(date -u -d '+8 hour' +'%Y-%m-%d')
-          echo "tag_name=$TODAY" >> $GITHUB_ENV
+          echo "tag_name=$TODAY" >> "$GITHUB_ENV"
 
       - name: Upload run files as release assets
         uses: softprops/action-gh-release@v3
